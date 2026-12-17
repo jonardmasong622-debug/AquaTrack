@@ -7,12 +7,12 @@
  * password, role, contact_no) and starts a session on success.
  */
 
-session_start();
-require_once 'config.php';
+require_once dirname(__DIR__) . '/includes/bootstrap.php';
+require_once dirname(__DIR__) . '/config/database.php';
 
 // Already logged in? Skip straight to the dashboard.
 if (isset($_SESSION['user_id'])) {
-    header('Location: dashboard.php');
+    header('Location: ../dashboard.php');
     exit;
 }
 
@@ -22,37 +22,37 @@ $success = isset($_GET['registered']) && $_GET['registered'] === '1'
     : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = trim($_POST['username'] ?? '');
-    $password = $_POST['password'] ?? '';
-
-    if ($username === '' || $password === '') {
-        $error = 'Please enter both your username and password.';
+    if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
+        $error = 'Your session expired. Please try again.';
     } else {
-        $stmt = mysqli_prepare(
-            $conn,
-            'SELECT user_id, full_name, username, password, role
-             FROM users
-             WHERE username = ?
-             LIMIT 1'
-        );
-        mysqli_stmt_bind_param($stmt, 's', $username);
-        mysqli_stmt_execute($stmt);
-        $result = mysqli_stmt_get_result($stmt);
-        $user = mysqli_fetch_assoc($result);
-        mysqli_stmt_close($stmt);
+        $username = trim(post_string($_POST['username'] ?? null));
+        $password = post_string($_POST['password'] ?? null);
 
-        if ($user && password_verify($password, $user['password'])) {
-            session_regenerate_id(true); // guard against session fixation
-
-            $_SESSION['user_id']   = $user['user_id'];
-            $_SESSION['full_name'] = $user['full_name'];
-            $_SESSION['username']  = $user['username'];
-            $_SESSION['role']      = $user['role'];
-
-            header('Location: dashboard.php');
-            exit;
+        if ($username === '' || $password === '') {
+            $error = 'Please enter both your username and password.';
         } else {
-            $error = 'Incorrect username or password. Please try again.';
+            $stmt = $pdo->prepare(
+                'SELECT user_id, full_name, username, password, role
+                 FROM users
+                 WHERE username = ?
+                 LIMIT 1'
+            );
+            $stmt->execute([$username]);
+            $user = $stmt->fetch();
+
+            if ($user && password_verify($password, $user['password'])) {
+                session_regenerate_id(true);
+
+                $_SESSION['user_id']   = $user['user_id'];
+                $_SESSION['full_name'] = $user['full_name'];
+                $_SESSION['username']  = $user['username'];
+                $_SESSION['role']      = $user['role'];
+
+                header('Location: ../dashboard.php');
+                exit;
+            } else {
+                $error = 'Incorrect username or password. Please try again.';
+            }
         }
     }
 }
@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
 
@@ -131,6 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <form method="POST" action="login.php" class="login-form" novalidate>
+          <input type="hidden" name="csrf_token" value="<?php echo html_escape(csrf_token()); ?>">
           <div class="form-group">
             <label for="username">Username</label>
             <div class="input-wrapper">
@@ -143,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 id="username"
                 name="username"
                 placeholder="Enter your username"
-                value="<?php echo isset($_POST['username']) ? htmlspecialchars($_POST['username']) : ''; ?>"
+                value="<?php echo html_escape(post_string($_POST['username'] ?? null)); ?>"
                 autocomplete="username"
                 autofocus
                 required

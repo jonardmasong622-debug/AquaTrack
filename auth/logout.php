@@ -4,7 +4,7 @@
  * Destroys the session and returns the user to the login page.
  */
 
-session_start();
+require_once dirname(__DIR__) . '/includes/bootstrap.php';
 $_SESSION = [];
 session_unset();
 session_destroy();

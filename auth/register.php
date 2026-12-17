@@ -6,52 +6,57 @@
  * Creates a new user account using only: full name, username, password.
  */
 
-session_start();
-require_once 'config.php';
+require_once dirname(__DIR__) . '/includes/bootstrap.php';
+require_once dirname(__DIR__) . '/config/database.php';
 
 if (isset($_SESSION['user_id'])) {
-    header('Location: dashboard.php');
+    header('Location: ../dashboard.php');
     exit;
 }
 
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $full_name = trim($_POST['full_name'] ?? '');
-    $username = trim($_POST['username'] ?? '');
-    $password = $_POST['password'] ?? '';
-
-    if ($full_name === '' || $username === '' || $password === '') {
-        $error = 'Please fill in all fields.';
+    if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
+        $error = 'Your session expired. Please try again.';
     } else {
-        $username = preg_replace('/\s+/', '', $username);
+        $full_name = trim(post_string($_POST['full_name'] ?? null));
+        $username = trim(post_string($_POST['username'] ?? null));
+        $password = post_string($_POST['password'] ?? null);
 
-        if (strlen($username) < 3) {
-            $error = 'Username must be at least 3 characters long.';
+        if ($full_name === '' || $username === '' || $password === '') {
+            $error = 'Please fill in all fields.';
         } else {
-            $check = mysqli_prepare($conn, 'SELECT user_id FROM users WHERE username = ? LIMIT 1');
-            mysqli_stmt_bind_param($check, 's', $username);
-            mysqli_stmt_execute($check);
-            $result = mysqli_stmt_get_result($check);
-            $existingUser = mysqli_fetch_assoc($result);
-            mysqli_stmt_close($check);
+            $username = preg_replace('/\s+/', '', $username);
 
-            if ($existingUser) {
-                $error = 'That username is already taken. Please choose another one.';
+            if (strlen($username) < 3) {
+                $error = 'Username must be at least 3 characters long.';
             } else {
-                $passwordHash = password_hash($password, PASSWORD_BCRYPT);
-                $stmt = mysqli_prepare(
-                    $conn,
-                    'INSERT INTO users (full_name, username, password, role) VALUES (?, ?, ?, "Office Staff")'
-                );
-                mysqli_stmt_bind_param($stmt, 'sss', $full_name, $username, $passwordHash);
+                $check = $pdo->prepare('SELECT user_id FROM users WHERE username = ? LIMIT 1');
+                $check->execute([$username]);
+                $existingUser = $check->fetchColumn();
 
-                if (mysqli_stmt_execute($stmt)) {
-                    mysqli_stmt_close($stmt);
-                    header('Location: login.php?registered=1');
-                    exit;
+                if ($existingUser !== false) {
+                    $error = 'That username is already taken. Please choose another one.';
                 } else {
-                    $error = 'Unable to create account right now. Please try again.';
+                    $passwordHash = password_hash($password, PASSWORD_BCRYPT);
+                    $stmt = $pdo->prepare(
+                        'INSERT INTO users (full_name, username, password, role)
+                         VALUES (?, ?, ?, "Office Staff")'
+                    );
+
+                    try {
+                        $stmt->execute([$full_name, $username, $passwordHash]);
+                        header('Location: login.php?registered=1');
+                        exit;
+                    } catch (PDOException $e) {
+                        if ($e->getCode() === '23000') {
+                            $error = 'That username is already taken. Please choose another one.';
+                        } else {
+                            error_log($e->getMessage());
+                            $error = 'Unable to create account right now. Please try again.';
+                        }
+                    }
                 }
             }
         }
@@ -67,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
 
@@ -119,6 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <form method="POST" action="register.php" class="login-form" novalidate>
+          <input type="hidden" name="csrf_token" value="<?php echo html_escape(csrf_token()); ?>">
           <div class="form-group">
             <label for="full_name">Full Name</label>
             <div class="input-wrapper">
@@ -131,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 id="full_name"
                 name="full_name"
                 placeholder="Enter full name"
-                value="<?php echo isset($_POST['full_name']) ? htmlspecialchars($_POST['full_name']) : ''; ?>"
+                value="<?php echo html_escape(post_string($_POST['full_name'] ?? null)); ?>"
                 autocomplete="name"
                 autofocus
                 required
@@ -151,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 id="username"
                 name="username"
                 placeholder="Enter username"
-                value="<?php echo isset($_POST['username']) ? htmlspecialchars($_POST['username']) : ''; ?>"
+                value="<?php echo html_escape(post_string($_POST['username'] ?? null)); ?>"
                 autocomplete="username"
                 required
               >

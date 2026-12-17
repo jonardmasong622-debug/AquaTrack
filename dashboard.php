@@ -8,12 +8,9 @@
  * branch on $_SESSION['role'] to send each role to its own view.
  */
 
-session_start();
+require_once __DIR__ . '/includes/bootstrap.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
+require_login('auth/login.php');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -33,14 +30,19 @@ if (!isset($_SESSION['user_id'])) {
         <path d="M12 2.5C12 2.5 5 11.2 5 15.7C5 19.6 8.13 22.5 12 22.5C15.87 22.5 19 19.6 19 15.7C19 11.2 12 2.5 12 2.5Z" fill="currentColor"/>
       </svg>
     </span>
-    <h1>Welcome, <?php echo htmlspecialchars($_SESSION['full_name']); ?></h1>
-    <p class="role-badge"><?php echo htmlspecialchars($_SESSION['role']); ?></p>
+    <h1>Welcome, <?php echo html_escape($_SESSION['full_name']); ?></h1>
+    <p class="role-badge"><?php echo html_escape($_SESSION['role']); ?></p>
     <p class="dashboard-note">
-      You're logged in. This placeholder confirms the login flow works —
-      customer records, orders, and delivery tracking are the next screens
-      to build here.
+      Manage water orders, record payments, and keep delivery statuses up to date.
     </p>
-    <a href="logout.php" class="btn-logout">Log Out</a>
+    <nav class="dashboard-actions" aria-label="AquaTrack transactions">
+      <?php if (in_array($_SESSION['role'], ['Owner', 'Office Staff'], true)): ?>
+        <a class="btn-login" href="transactions/orders/index.php">Water Orders &amp; Inventory</a>
+        <a class="btn-login" href="transactions/payments/index.php">Payments</a>
+      <?php endif; ?>
+      <a class="btn-login" href="transactions/deliveries/index.php">Deliveries</a>
+    </nav>
+    <a href="auth/logout.php" class="btn-logout">Log Out</a>
   </div>
 </div>
 </body>
